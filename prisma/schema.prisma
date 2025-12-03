@@ -1,0 +1,36 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model depremler {
+  id       Int                     @id @default(autoincrement())
+  tarih    DateTime                @unique(map: "unique_deprem_tarihi") @db.Timestamptz(6)
+  buyukluk Float?                  @db.Real
+  derinlik Float?                  @db.Real
+  konum    Unsupported("geometry")
+
+  @@index([konum], map: "idx_depremler_konum", type: Gist)
+}
+
+model sehirler {
+  id     Int                      @id @default(autoincrement())
+  il_adi String                   @unique @db.VarChar(100)
+  sinir  Unsupported("geometry")?
+
+  @@index([sinir], map: "idx_sehirler_sinir", type: Gist)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model spatial_ref_sys {
+  srid      Int     @id
+  auth_name String? @db.VarChar(256)
+  auth_srid Int?
+  srtext    String? @db.VarChar(2048)
+  proj4text String? @db.VarChar(2048)
+}
