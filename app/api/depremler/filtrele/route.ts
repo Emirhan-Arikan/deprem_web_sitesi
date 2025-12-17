@@ -14,25 +14,62 @@ export async function GET(request: Request) {
 
     // 1. Filtre parametrelerini URL'den oku
     const minBuyuklukParam = searchParams.get('minBuyukluk');
-    let minBuyukluk = parseFloat(minBuyuklukParam ?? '0.0'); // 1) parseFloat, 2) varsayılan 0.0
-    if (Number.isNaN(minBuyukluk)) {
-      minBuyukluk = 0.0;
+    let minBuyukluk: number | null = null;
+    if (minBuyuklukParam) {
+      const parsed = parseFloat(minBuyuklukParam);
+      if (!Number.isNaN(parsed)) {
+        minBuyukluk = parsed;
+      }
     }
 
-    const yil = searchParams.get('yil');
+    const maxBuyuklukParam = searchParams.get('maxBuyukluk');
+    let maxBuyukluk: number | null = null;
+    if (maxBuyuklukParam) {
+      const parsed = parseFloat(maxBuyuklukParam);
+      if (!Number.isNaN(parsed)) {
+        maxBuyukluk = parsed;
+      }
+    }
+
+    const minYilParam = searchParams.get('minYil');
+    let minYil: number | null = null;
+    if (minYilParam) {
+      const parsed = parseInt(minYilParam);
+      if (!Number.isNaN(parsed)) {
+        minYil = parsed;
+      }
+    }
+
+    const maxYilParam = searchParams.get('maxYil');
+    let maxYil: number | null = null;
+    if (maxYilParam) {
+      const parsed = parseInt(maxYilParam);
+      if (!Number.isNaN(parsed)) {
+        maxYil = parsed;
+      }
+    }
+
     const sehir = searchParams.get('sehir');
 
-    console.log("Filtreler:", { minBuyukluk, yil, sehir });
+    console.log("Filtreler:", { minBuyukluk, maxBuyukluk, minYil, maxYil, sehir });
 
     // 2. WHERE koşullarını oluştur
-    const whereConditions = [
-      // 3. Mutlaka >= kullan (seçilen değeri ve üzerini içersin)
-      Prisma.sql`d.buyukluk >= ${minBuyukluk}`,
-    ];
+    const whereConditions: Prisma.Sql[] = [];
 
-    // Yıl filtresi ekle
-    if (yil && yil !== 'Tümü') {
-      whereConditions.push(Prisma.sql`EXTRACT(YEAR FROM d.tarih) = ${parseInt(yil)}`);
+    // Büyüklük filtreleri
+    if (minBuyukluk !== null) {
+      whereConditions.push(Prisma.sql`d.buyukluk >= ${minBuyukluk}`);
+    }
+    if (maxBuyukluk !== null) {
+      whereConditions.push(Prisma.sql`d.buyukluk <= ${maxBuyukluk}`);
+    }
+
+    // Yıl filtreleri
+    if (minYil !== null) {
+      whereConditions.push(Prisma.sql`EXTRACT(YEAR FROM d.tarih) >= ${minYil}`);
+    }
+    if (maxYil !== null) {
+      whereConditions.push(Prisma.sql`EXTRACT(YEAR FROM d.tarih) <= ${maxYil}`);
     }
 
     // Şehir filtresi ekle
