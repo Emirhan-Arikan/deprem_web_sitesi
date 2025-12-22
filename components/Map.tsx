@@ -5,7 +5,8 @@ import { MapContainer, TileLayer, Popup, useMap, ScaleControl, CircleMarker } fr
 import { useEffect, useState, useMemo } from 'react';
 import 'leaflet/dist/leaflet.css'; 
 import L from 'leaflet';
-import type { GeoJSON } from 'geojson'; 
+import type { GeoJSON } from 'geojson';
+import HeatmapLayer from './HeatmapLayer'; 
 
 // --- YENİ ÇÖZÜM (CDN KULLANIMI) ---
 // İkonları 'import' etmek yerine, internetteki genel (public)
@@ -43,6 +44,9 @@ type MapProps = {
   depremler: Deprem[];
   showEarthquakes?: boolean;
   showFaultLines?: boolean;
+  showHeatmap?: boolean;
+  isRiskAnalysisMode?: boolean;
+  onMapClickForRiskAnalysis?: (lat: number, lng: number) => void;
 };
 
 // Renk paleti: Type / slip_type'a göre neon tonları (dark theme + heat-line hissi)
@@ -193,6 +197,52 @@ function ensureFaultLineDefs(map: L.Map) {
   svg.prepend(defs);
 }
 
+// Map click handler component for risk analysis
+function MapClickHandler({
+  isActive,
+  onMapClick,
+}: {
+  isActive: boolean;
+  onMapClick: (lat: number, lng: number) => void;
+}) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!isActive) {
+      // Reset cursor style when not in risk analysis mode
+      const mapContainer = map.getContainer();
+      if (mapContainer) {
+        mapContainer.style.cursor = '';
+      }
+      return;
+    }
+
+    // Set crosshair cursor when in risk analysis mode
+    const mapContainer = map.getContainer();
+    if (mapContainer) {
+      mapContainer.style.cursor = 'crosshair';
+    }
+
+    // Handle map click
+    const handleClick = (e: L.LeafletMouseEvent) => {
+      const { lat, lng } = e.latlng;
+      onMapClick(lat, lng);
+    };
+
+    map.on('click', handleClick);
+
+    return () => {
+      map.off('click', handleClick);
+      // Reset cursor on cleanup
+      if (mapContainer) {
+        mapContainer.style.cursor = '';
+      }
+    };
+  }, [map, isActive, onMapClick]);
+
+  return null;
+}
+
 // Fay hatlarını render eden component
 function FaultLinesLayer({ 
   geoJson, 
@@ -333,7 +383,10 @@ function FaultLinesLayer({
 export default function Map({ 
   depremler, 
   showEarthquakes = true, 
-  showFaultLines = true 
+  showFaultLines = true,
+  showHeatmap = false,
+  isRiskAnalysisMode = false,
+  onMapClickForRiskAnalysis
 }: MapProps) {
   const [fayHatlari, setFayHatlari] = useState<FayHattiGeoJSON | null>(null);
   const [isLoadingFaultLines, setIsLoadingFaultLines] = useState(false);
@@ -421,6 +474,17 @@ export default function Map({
       
       {/* Fay Hatları Layer - Bağımsız toggle */}
       <FaultLinesLayer geoJson={fayHatlari} visible={showFaultLines} />
+      
+      {/* Heatmap Layer */}
+      <HeatmapLayer depremler={depremler} visible={showHeatmap} />
+      
+      {/* Map Click Handler for Risk Analysis */}
+      {isRiskAnalysisMode && onMapClickForRiskAnalysis && (
+        <MapClickHandler
+          isActive={isRiskAnalysisMode}
+          onMapClick={onMapClickForRiskAnalysis}
+        />
+      )}
       
       {/* Deprem Markerları - Bağımsız toggle, Üst katmanda render edilmeli */}
       {showEarthquakes && validDepremler.length > 0 && (

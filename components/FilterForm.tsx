@@ -13,6 +13,7 @@ type Filters = {
 type LayerVisibility = {
   showEarthquakes: boolean;
   showFaultLines: boolean;
+  showHeatmap: boolean;
 };
 
 type FilterFormProps = {
@@ -21,6 +22,8 @@ type FilterFormProps = {
   sehirListesi: string[];
   layerVisibility: LayerVisibility;
   setLayerVisibility: (visibility: LayerVisibility) => void;
+  onRiskAnalysisClick: () => void;
+  isAuthenticated: boolean;
 };
 
 export default function FilterForm({ 
@@ -28,7 +31,9 @@ export default function FilterForm({
   setFilters, 
   sehirListesi,
   layerVisibility,
-  setLayerVisibility
+  setLayerVisibility,
+  onRiskAnalysisClick,
+  isAuthenticated
 }: FilterFormProps) {
   
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -307,6 +312,59 @@ export default function FilterForm({
               }`}
             />
           </span>
+        </button>
+
+        <button
+          type="button"
+          role="switch"
+          aria-checked={layerVisibility.showHeatmap}
+          onClick={() => handleLayerToggle('showHeatmap')}
+          className={`flex items-center justify-between rounded-lg border px-3 py-3 text-left shadow-sm transition ${
+            layerVisibility.showHeatmap 
+              ? 'border-orange-500/60 bg-orange-500/10' 
+              : 'border-slate-700 bg-slate-900/60'
+          }`}
+        >
+          <div>
+            <p className="text-sm font-semibold text-white">Isı Haritası</p>
+            <p className="text-xs text-slate-400">Deprem yoğunluğu ısı haritası</p>
+          </div>
+          <span
+            className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
+              layerVisibility.showHeatmap ? 'bg-orange-500' : 'bg-slate-600'
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                layerVisibility.showHeatmap ? 'translate-x-5' : 'translate-x-1'
+              }`}
+            />
+          </span>
+        </button>
+      </div>
+
+      {/* Risk Analysis Button */}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={onRiskAnalysisClick}
+          className={`w-full rounded-lg border px-4 py-3 text-sm font-semibold text-white shadow-sm transition ${
+            isAuthenticated
+              ? 'border-orange-500/60 bg-orange-500/20 hover:bg-orange-500/30 hover:border-orange-500/80'
+              : 'border-slate-700 bg-slate-900/60 text-slate-400 cursor-not-allowed'
+          }`}
+          disabled={!isAuthenticated}
+          title={!isAuthenticated ? 'Risk analizi için giriş yapmalısınız' : 'Haritada bir konum seçerek en yakın fay hattına olan mesafeyi öğrenin'}
+        >
+          <div className="flex items-center justify-center gap-2">
+            <span>📍</span>
+            <span>Risk Analizi Yap</span>
+          </div>
+          {!isAuthenticated && (
+            <p className="mt-1 text-xs font-normal text-slate-500">
+              Giriş yapmalısınız
+            </p>
+          )}
         </button>
       </div>
     </form>

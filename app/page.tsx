@@ -50,9 +50,17 @@ export default function Home() {
   const [layerVisibility, setLayerVisibility] = useState({
     showEarthquakes: true,
     showFaultLines: true,
+    showHeatmap: false,
   });
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [isCronRefreshing, setIsCronRefreshing] = useState(false);
+  const [isRiskAnalysisMode, setIsRiskAnalysisMode] = useState(false);
+  const [riskAnalysisResult, setRiskAnalysisResult] = useState<{
+    name: string;
+    distance: number;
+    type: string | null;
+  } | null>(null);
+  const [isRiskAnalysisLoading, setIsRiskAnalysisLoading] = useState(false);
 
   const totalDeprem = stats?.totalEarthquakes ?? depremler.length;
   const maxMagnitude =
@@ -189,6 +197,58 @@ export default function Home() {
     fetchDepremler();
   }, [filters]); // [filters] -> "filters state'i her değiştiğinde bu fonksiyonu tekrar çalıştır"
 
+  // Risk Analysis Handler
+  const handleRiskAnalysisClick = () => {
+    if (!session) {
+      alert('Risk analizi yapmak için giriş yapmalısınız. Lütfen giriş yapın.');
+      return;
+    }
+    setIsRiskAnalysisMode(true);
+  };
+
+  const handleMapClickForRiskAnalysis = async (lat: number, lng: number) => {
+    if (!session) {
+      setIsRiskAnalysisMode(false);
+      return;
+    }
+
+    setIsRiskAnalysisLoading(true);
+    try {
+      const response = await fetch('/api/analysis/fault-distance', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ lat, lng }),
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          alert('Oturum süreniz dolmuş. Lütfen tekrar giriş yapın.');
+          setIsRiskAnalysisMode(false);
+          return;
+        }
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'API yanıtı başarısız');
+      }
+
+      const data = await response.json();
+      setRiskAnalysisResult(data);
+      setIsRiskAnalysisMode(false); // Exit risk analysis mode after getting result
+    } catch (error) {
+      console.error('Risk analizi hatası:', error);
+      alert(`Risk analizi yapılamadı: ${(error as Error).message}`);
+      setIsRiskAnalysisMode(false);
+    } finally {
+      setIsRiskAnalysisLoading(false);
+    }
+  };
+
+  const closeRiskAnalysisModal = () => {
+    setRiskAnalysisResult(null);
+    setIsRiskAnalysisMode(false);
+  };
+
   // 4. Arayüzü Çiz
   return (
     <main className="h-screen overflow-hidden bg-slate-950 text-slate-200">
@@ -270,6 +330,8 @@ export default function Home() {
             sehirListesi={sehirListesi}
             layerVisibility={layerVisibility}
             setLayerVisibility={setLayerVisibility}
+            onRiskAnalysisClick={handleRiskAnalysisClick}
+            isAuthenticated={!!session}
           />
           {isCitiesLoading && (
             <div className="mt-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-xs text-slate-400">
@@ -290,6 +352,14 @@ export default function Home() {
               <span>Deprem: {layerVisibility.showEarthquakes ? 'Açık' : 'Kapalı'}</span>
               <span>|</span>
               <span>Fay: {layerVisibility.showFaultLines ? 'Açık' : 'Kapalı'}</span>
+              <span>|</span>
+              <span>Isı: {layerVisibility.showHeatmap ? 'Açık' : 'Kapalı'}</span>
+              {isRiskAnalysisMode && (
+                <>
+                  <span>|</span>
+                  <span className="text-orange-400 animate-pulse">Risk Modu Aktif</span>
+                </>
+              )}
             </div>
           </div>
           <div className="h-[calc(100%-52px)] overflow-hidden rounded-b-2xl">
@@ -304,10 +374,80 @@ export default function Home() {
                 depremler={depremler}
                 showEarthquakes={layerVisibility.showEarthquakes}
                 showFaultLines={layerVisibility.showFaultLines}
+                showHeatmap={layerVisibility.showHeatmap}
+                isRiskAnalysisMode={isRiskAnalysisMode}
+                onMapClickForRiskAnalysis={handleMapClickForRiskAnalysis}
               />
             )}
           </div>
         </section>
+
+        {/* Risk Analysis Modal */}
+        {(riskAnalysisResult || isRiskAnalysisMode || isRiskAnalysisLoading) && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+            <div className="relative rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl max-w-md w-full mx-4">
+              {isRiskAnalysisLoading ? (
+                <div className="text-center">
+                  <div className="mb-4 inline-block h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent"></div>
+                  <p className="text-slate-300">Analiz yapılıyor...</p>
+                </div>
+              ) : isRiskAnalysisMode ? (
+                <div className="text-center">
+                  <p className="text-lg font-semibold text-white mb-2">Risk Analizi Modu</p>
+                  <p className="text-slate-400 mb-4">Haritada bir konuma tıklayın</p>
+                  <button
+                    onClick={closeRiskAnalysisModal}
+                    className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700 transition"
+                  >
+                    İptal
+                  </button>
+                </div>
+              ) : riskAnalysisResult ? (
+                <>
+                  <button
+                    onClick={closeRiskAnalysisModal}
+                    className="absolute top-4 right-4 text-slate-400 hover:text-white transition"
+                    aria-label="Kapat"
+                  >
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                  <div className="pr-8">
+                    <h3 className="text-xl font-bold text-white mb-4">Risk Analizi Sonucu</h3>
+                    <div className="space-y-3">
+                      <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">En Yakın Fay Hattı</p>
+                        <p className="text-lg font-semibold text-orange-400">{riskAnalysisResult.name}</p>
+                      </div>
+                      <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">Mesafe</p>
+                        <p className="text-2xl font-bold text-white">
+                          {riskAnalysisResult.distance.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} m
+                        </p>
+                        <p className="text-sm text-slate-400 mt-1">
+                          {(riskAnalysisResult.distance / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} km
+                        </p>
+                      </div>
+                      {riskAnalysisResult.type && (
+                        <div className="rounded-lg border border-slate-700 bg-slate-800/50 p-4">
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1">Fay Tipi</p>
+                          <p className="text-sm font-medium text-slate-300">{riskAnalysisResult.type}</p>
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      onClick={closeRiskAnalysisModal}
+                      className="mt-6 w-full rounded-lg bg-orange-500 px-4 py-3 text-sm font-semibold text-white hover:bg-orange-600 transition"
+                    >
+                      Kapat
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          </div>
+        )}
 
         {/* Stats Panel */}
         <aside className="row-start-2 col-start-3 h-full">
